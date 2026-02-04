@@ -1,0 +1,30 @@
+{
+  "name": "shared-texture-addon",
+  "version": "0.1.0",
+  "description": "Native N-API addon for IOSurface/mach port handling",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "scripts": {
+    "install": "cmake-js compile",
+    "build": "cmake-js build",
+    "rebuild": "cmake-js rebuild",
+    "clean": "cmake-js clean",
+    "test": "node test/test.js"
+  },
+  "keywords": [
+    "napi",
+    "iosurface",
+    "mach-port",
+    "shared-texture"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "cmake-js": "^7.3.0"
+  },
+  "dependencies": {
+    "node-addon-api": "^7.1.0"
+  },
+  "binary": {
+    "napi_versions": [8]
+  }
+}
