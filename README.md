@@ -1,28 +1,30 @@
 # Zero-copy Shared Texture Demo
 
-Electron 40 の `sharedTexture` API を利用し、外部 C++ プロセス（Metal / IOSurface）で生成したテクスチャを Electron main → renderer へゼロコピー転送するデモ。
+A demo that uses Electron 40's `sharedTexture` API to perform zero-copy texture transfer from an external C++ process (Metal/IOSurface) to Electron main → renderer.
 
 ## Architecture
 
-```
-┌─────────────────┐   mach_port_t   ┌──────────────────┐   sharedTexture   ┌──────────────────┐
-│ Metal Producer  │────────────────▶│   Native Addon   │──────────────────▶│  Electron main   │
-│   (C++ app)     │   + metadata    │    (NAPI c++)    │    VideoFrame     │                  │
-└─────────────────┘                 └──────────────────┘                   └──────────────────┘
-                                                                                   │
-                                                                                   │ IPC invoke
-                                                                                   ▼
-                                                                           ┌──────────────────┐
-                                                                           │    Renderer      │
-                                                                           │  WebGPU/WebGL    │
-                                                                           └──────────────────┘
+```mermaid
+flowchart LR
+    subgraph Producer["Metal Producer<br/>(C++ app)"]
+    end
+    subgraph Addon["Native Addon<br/>(NAPI C++)"]
+    end
+    subgraph Main["Electron main"]
+    end
+    subgraph Renderer["Renderer<br/>(WebGPU/WebGL)"]
+    end
+
+    Producer -->|"mach_port_t<br/>+ metadata"| Addon
+    Addon -->|"sharedTexture<br/>VideoFrame"| Main
+    Main -->|"IPC invoke"| Renderer
 ```
 
 ## Components
 
-- **cpp-texture-producer/**: Metal/IOSurface を使用してテクスチャを生成する C++ プロセス
-- **native-addon/**: Mach port duplicate と IOSurface lookup を行う N-API アドオン
-- **electron-app/**: Electron アプリケーション（main/renderer/preload）
+- **cpp-texture-producer/**: C++ process that generates textures using Metal/IOSurface
+- **native-addon/**: N-API addon for Mach port duplication and IOSurface lookup
+- **electron-app/**: Electron application (main/renderer/preload)
 
 ## Requirements
 
@@ -77,23 +79,19 @@ Once the Electron window appears, use the right-hand controls to manage the demo
 
 ```
 sharedTexture/
-├── cpp-texture-producer/     # Metal texture producer
-│   ├── CMakeLists.txt
+├── cpp-texture-producer/
 │   ├── include/
 │   └── src/
-├── native-addon/             # N-API addon
-│   ├── CMakeLists.txt
-│   ├── package.json
-│   ├── lib/                  # TypeScript typings
+├── native-addon/
+│   ├── lib/
 │   └── src/
-├── electron-app/             # Electron application
-│   ├── package.json
+├── electron-app/
 │   └── src/
 │       ├── main/
 │       ├── renderer/
 │       └── preload/
-├── docs/                     # Documentation
-└── scripts/                  # Build and run scripts
+├── docs/
+└── scripts/
 ```
 
 ## Electron 40 sharedTexture API
