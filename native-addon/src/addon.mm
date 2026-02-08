@@ -4,7 +4,8 @@
 
 namespace {
 
-// Global importer instance
+// Global singleton importer instance. Only one instance per addon load;
+// multiple simultaneous imports share this importer's state.
 shared_texture::SurfaceImporter g_importer;
 
 // Version string
@@ -44,6 +45,9 @@ Napi::Object SharedTextureRef::Init(Napi::Env env, Napi::Object exports) {
 
     Napi::FunctionReference* constructor = new Napi::FunctionReference();
     *constructor = Napi::Persistent(func);
+    // Store constructor reference as instance data for the environment lifetime.
+    // This is intentionally never freed — it persists for the addon's lifetime
+    // and is cleaned up when the environment is torn down.
     env.SetInstanceData(constructor);
 
     exports.Set("SharedTextureHandle", func);

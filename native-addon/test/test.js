@@ -1,62 +1,67 @@
-/**
- * Basic tests for the shared texture addon
- */
+'use strict';
 
-const assert = require('assert');
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
 
-console.log('Running native addon tests...\n');
+describe('SharedTextureAddon', () => {
+  let addon;
 
-let addon;
+  before(() => {
+    try {
+      addon = require('../lib/index.js');
+    } catch (e) {
+      console.log('Addon not built yet. Build with: npm run build');
+      process.exit(0);
+    }
+  });
 
-// Test 1: Load the addon
-console.log('Test 1: Loading addon...');
-try {
-  addon = require('../lib/index.js');
-  console.log('  PASS: Addon loaded successfully\n');
-} catch (e) {
-  console.log('  SKIP: Addon not built yet\n');
-  console.log('Build the addon with: npm run build\n');
-  process.exit(0);
-}
+  describe('isAvailable', () => {
+    it('should return true', () => {
+      assert.strictEqual(addon.isAvailable(), true);
+    });
+  });
 
-// Test 2: Check availability
-console.log('Test 2: Check isAvailable()...');
-try {
-  const available = addon.isAvailable();
-  assert.strictEqual(available, true, 'Addon should be available');
-  console.log('  PASS: isAvailable() returned true\n');
-} catch (e) {
-  console.log('  FAIL:', e.message, '\n');
-}
+  describe('getVersion', () => {
+    it('should return a non-empty string', () => {
+      const version = addon.getVersion();
+      assert.strictEqual(typeof version, 'string');
+      assert.ok(version.length > 0, 'Version should not be empty');
+    });
 
-// Test 3: Get version
-console.log('Test 3: Check getVersion()...');
-try {
-  const version = addon.getVersion();
-  assert.strictEqual(typeof version, 'string', 'Version should be a string');
-  assert.ok(version.length > 0, 'Version should not be empty');
-  console.log(`  PASS: Version is "${version}"\n`);
-} catch (e) {
-  console.log('  FAIL:', e.message, '\n');
-}
+    it('should return a semver-like string', () => {
+      const version = addon.getVersion();
+      assert.match(version, /^\d+\.\d+\.\d+/);
+    });
+  });
 
-// Test 4: Import with invalid surface ID
-console.log('Test 4: importSharedSurfaceById with invalid ID...');
-try {
-  addon.importSharedSurfaceById(0);
-  console.log('  FAIL: Should have thrown error\n');
-} catch (e) {
-  console.log('  PASS: Correctly threw error for invalid ID\n');
-}
+  describe('importSharedSurfaceById', () => {
+    it('should throw for invalid surface ID 0', () => {
+      assert.throws(() => addon.importSharedSurfaceById(0));
+    });
 
-// Test 5: Get surface info with invalid ID
-console.log('Test 5: getSurfaceInfoById with invalid ID...');
-try {
-  const info = addon.getSurfaceInfoById(0);
-  assert.strictEqual(info, null, 'Should return null for invalid ID');
-  console.log('  PASS: Returned null for invalid ID\n');
-} catch (e) {
-  console.log('  FAIL:', e.message, '\n');
-}
+    it('should throw TypeError for non-number argument', () => {
+      assert.throws(() => addon.importSharedSurfaceById('invalid'), {
+        name: 'TypeError',
+      });
+    });
+  });
 
-console.log('All tests completed!');
+  describe('getSurfaceInfoById', () => {
+    it('should return null for invalid surface ID 0', () => {
+      const info = addon.getSurfaceInfoById(0);
+      assert.strictEqual(info, null);
+    });
+
+    it('should throw TypeError for non-number argument', () => {
+      assert.throws(() => addon.getSurfaceInfoById('invalid'), {
+        name: 'TypeError',
+      });
+    });
+  });
+
+  describe('getIOSurfaceBuffer', () => {
+    it('should throw for invalid surface ID 0', () => {
+      assert.throws(() => addon.getIOSurfaceBuffer(0));
+    });
+  });
+});

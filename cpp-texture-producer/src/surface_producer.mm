@@ -1,18 +1,9 @@
 #import "surface_producer.h"
 #import <mach/mach.h>
+#include "time_utils.h"
 #include <stdio.h>
-#include <mach/mach_time.h>
 
 namespace texture_producer {
-
-static uint64_t getTimestampMicros() {
-    static mach_timebase_info_data_t timebase = {0, 0};
-    if (timebase.denom == 0) {
-        mach_timebase_info(&timebase);
-    }
-    uint64_t now = mach_absolute_time();
-    return (now * timebase.numer / timebase.denom) / 1000;
-}
 
 SurfaceProducer::SurfaceProducer(const SurfaceConfig& config) : config_(config) {}
 
@@ -82,7 +73,7 @@ bool SurfaceProducer::initialize() {
 }
 
 void SurfaceProducer::emitMetadata(uint32_t frameNumber) {
-    uint64_t timestamp = getTimestampMicros();
+    uint64_t timestamp = getTimeMicros();
 
     // Output JSON metadata to stdout
     printf("{\"type\":\"frame\","

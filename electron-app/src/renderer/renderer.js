@@ -29,6 +29,43 @@ let fpsFrameCount = 0;
 let gpuDevice = null;
 let gpuContext = null;
 let gpuFormat = null;
+let gpuPipeline = null;
+let gpuSampler = null;
+
+const FPS_UPDATE_INTERVAL_MS = 1000;
+const METRICS_POLL_INTERVAL_MS = 500;
+
+// WebGPU shader for fullscreen quad with external texture
+const FULLSCREEN_QUAD_SHADER = `
+  @group(0) @binding(0) var mySampler: sampler;
+  @group(0) @binding(1) var myTexture: texture_external;
+
+  struct VertexOutput {
+    @builtin(position) position: vec4f,
+    @location(0) texCoord: vec2f,
+  }
+
+  @vertex
+  fn vertexMain(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
+    var pos = array<vec2f, 6>(
+      vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1),
+      vec2f(-1, 1), vec2f(1, -1), vec2f(1, 1)
+    );
+    var texCoord = array<vec2f, 6>(
+      vec2f(0, 1), vec2f(1, 1), vec2f(0, 0),
+      vec2f(0, 0), vec2f(1, 1), vec2f(1, 0)
+    );
+    var output: VertexOutput;
+    output.position = vec4f(pos[vertexIndex], 0, 1);
+    output.texCoord = texCoord[vertexIndex];
+    return output;
+  }
+
+  @fragment
+  fn fragmentMain(@location(0) texCoord: vec2f) -> @location(0) vec4f {
+    return textureSampleBaseClampToEdge(myTexture, mySampler, texCoord);
+  }
+`;
 
 // Current received texture data
 let currentVideoFrame = null;
@@ -56,6 +93,28 @@ async function initWebGPU() {
       device: gpuDevice,
       format: gpuFormat,
       alphaMode: 'premultiplied',
+    });
+
+    const shaderModule = gpuDevice.createShaderModule({
+      code: FULLSCREEN_QUAD_SHADER,
+    });
+
+    gpuPipeline = gpuDevice.createRenderPipeline({
+      layout: 'auto',
+      vertex: {
+        module: shaderModule,
+        entryPoint: 'vertexMain',
+      },
+      fragment: {
+        module: shaderModule,
+        entryPoint: 'fragmentMain',
+        targets: [{ format: gpuFormat }],
+      },
+    });
+
+    gpuSampler = gpuDevice.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
     });
 
     console.log('WebGPU initialized, format:', gpuFormat);
@@ -112,6 +171,12 @@ function setupTextureReceiver() {
     }
     currentVideoFrame = importedTexture.getVideoFrame();
     renderVideoFrame(currentVideoFrame);
+
+    // Hide placeholder when WebGPU rendering
+    const placeholderCanvas = document.getElementById('placeholderCanvas');
+    if (placeholderCanvas) {
+      placeholderCanvas.style.display = 'none';
+    }
   });
 
   if (receiverSet) {
@@ -125,72 +190,19 @@ function setupTextureReceiver() {
  * Render a VideoFrame using WebGPU
  */
 async function renderVideoFrame(videoFrame) {
-  if (!gpuDevice || !gpuContext || !videoFrame) {
+  if (!gpuDevice || !gpuContext || !videoFrame || !gpuPipeline) {
     return;
   }
 
   try {
-    // Import the VideoFrame as an external texture
     const externalTexture = gpuDevice.importExternalTexture({
       source: videoFrame,
     });
 
-    // Create a simple render pipeline to display the texture
-    const shaderModule = gpuDevice.createShaderModule({
-      code: `
-        @group(0) @binding(0) var mySampler: sampler;
-        @group(0) @binding(1) var myTexture: texture_external;
-
-        struct VertexOutput {
-          @builtin(position) position: vec4f,
-          @location(0) texCoord: vec2f,
-        }
-
-        @vertex
-        fn vertexMain(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
-          var pos = array<vec2f, 6>(
-            vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1),
-            vec2f(-1, 1), vec2f(1, -1), vec2f(1, 1)
-          );
-          var texCoord = array<vec2f, 6>(
-            vec2f(0, 1), vec2f(1, 1), vec2f(0, 0),
-            vec2f(0, 0), vec2f(1, 1), vec2f(1, 0)
-          );
-          var output: VertexOutput;
-          output.position = vec4f(pos[vertexIndex], 0, 1);
-          output.texCoord = texCoord[vertexIndex];
-          return output;
-        }
-
-        @fragment
-        fn fragmentMain(@location(0) texCoord: vec2f) -> @location(0) vec4f {
-          return textureSampleBaseClampToEdge(myTexture, mySampler, texCoord);
-        }
-      `,
-    });
-
-    const pipeline = gpuDevice.createRenderPipeline({
-      layout: 'auto',
-      vertex: {
-        module: shaderModule,
-        entryPoint: 'vertexMain',
-      },
-      fragment: {
-        module: shaderModule,
-        entryPoint: 'fragmentMain',
-        targets: [{ format: gpuFormat }],
-      },
-    });
-
-    const sampler = gpuDevice.createSampler({
-      magFilter: 'linear',
-      minFilter: 'linear',
-    });
-
     const bindGroup = gpuDevice.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
+      layout: gpuPipeline.getBindGroupLayout(0),
       entries: [
-        { binding: 0, resource: sampler },
+        { binding: 0, resource: gpuSampler },
         { binding: 1, resource: externalTexture },
       ],
     });
@@ -209,7 +221,7 @@ async function renderVideoFrame(videoFrame) {
       ],
     });
 
-    renderPass.setPipeline(pipeline);
+    renderPass.setPipeline(gpuPipeline);
     renderPass.setBindGroup(0, bindGroup);
     renderPass.draw(6);
     renderPass.end();
@@ -231,7 +243,7 @@ async function renderVideoFrame(videoFrame) {
 function updateFps() {
   const now = performance.now();
   const elapsed = now - lastFpsTime;
-  if (elapsed >= 1000) {
+  if (elapsed >= FPS_UPDATE_INTERVAL_MS) {
     const fps = (fpsFrameCount * 1000) / elapsed;
     renderFps.textContent = fps.toFixed(1);
     fpsFrameCount = 0;
@@ -298,11 +310,15 @@ async function renderFrame() {
  * Render a placeholder pattern (fallback when sharedTexture not available)
  */
 function renderPlaceholder(surface) {
-  const ctx = canvas.getContext('2d');
+  const placeholderCanvas = document.getElementById('placeholderCanvas');
+  const ctx = placeholderCanvas.getContext('2d');
   if (!ctx) return;
 
-  const w = canvas.width;
-  const h = canvas.height;
+  // Show placeholder canvas
+  placeholderCanvas.style.display = 'block';
+
+  const w = placeholderCanvas.width;
+  const h = placeholderCanvas.height;
 
   // Clear
   ctx.fillStyle = '#0f0f23';
@@ -390,8 +406,30 @@ function continuousRender() {
 
   renderFrame().then(() => {
     requestAnimationFrame(continuousRender);
+  }).catch(e => {
+    console.error('Continuous render error:', e);
+    isContinuousMode = false;
+    continuousBtn.classList.remove('active');
+    continuousBtn.textContent = 'Continuous Mode';
   });
 }
+
+/**
+ * Clean up WebGPU resources
+ */
+function dispose() {
+  isContinuousMode = false;
+  if (currentVideoFrame) {
+    currentVideoFrame.close();
+    currentVideoFrame = null;
+  }
+  gpuPipeline = null;
+  gpuSampler = null;
+  gpuDevice = null;
+  gpuContext = null;
+}
+
+window.addEventListener('beforeunload', dispose);
 
 // Event handlers
 startBtn.addEventListener('click', toggleProducer);
@@ -407,7 +445,7 @@ async function init() {
   setupTextureReceiver();
 
   // Update metrics periodically
-  setInterval(updateMetrics, 500);
+  setInterval(updateMetrics, METRICS_POLL_INTERVAL_MS);
 
   console.log('Renderer ready');
 }

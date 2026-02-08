@@ -1,12 +1,12 @@
 #import "surface_producer.h"
 #import "metal_renderer.h"
+#include "time_utils.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <unistd.h>
 #include <getopt.h>
-#include <mach/mach_time.h>
 
 using namespace texture_producer;
 
@@ -21,23 +21,11 @@ static void printUsage(const char* programName) {
     fprintf(stderr, "Usage: %s [options]\n", programName);
     fprintf(stderr, "Options:\n");
     fprintf(stderr, "  -w, --width <pixels>     Surface width (default: 1920)\n");
+    fprintf(stderr, "  -H, --Height <pixels>    Surface height (default: 1080)\n");
     fprintf(stderr, "  -h, --height <pixels>    Surface height (default: 1080)\n");
     fprintf(stderr, "  -f, --fps <rate>         Target frame rate (default: 60)\n");
     fprintf(stderr, "  -p, --pattern <type>     Pattern type: gradient, checker, bars (default: gradient)\n");
     fprintf(stderr, "  --help                   Show this help message\n");
-}
-
-static void sleepMicros(uint64_t micros) {
-    usleep((useconds_t)micros);
-}
-
-static uint64_t getTimeMicros() {
-    static mach_timebase_info_data_t timebase = {0, 0};
-    if (timebase.denom == 0) {
-        mach_timebase_info(&timebase);
-    }
-    uint64_t now = mach_absolute_time();
-    return (now * timebase.numer / timebase.denom) / 1000;
 }
 
 int main(int argc, char* argv[]) {
@@ -51,6 +39,7 @@ int main(int argc, char* argv[]) {
     // Parse command line options
     static struct option longOptions[] = {
         {"width", required_argument, nullptr, 'w'},
+        {"Height", required_argument, nullptr, 'H'},
         {"height", required_argument, nullptr, 'h'},
         {"fps", required_argument, nullptr, 'f'},
         {"pattern", required_argument, nullptr, 'p'},
@@ -59,11 +48,12 @@ int main(int argc, char* argv[]) {
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "w:h:f:p:?", longOptions, nullptr)) != -1) {
+    while ((opt = getopt_long(argc, argv, "w:H:h:f:p:?", longOptions, nullptr)) != -1) {
         switch (opt) {
             case 'w':
                 config.width = (uint32_t)strtoul(optarg, nullptr, 10);
                 break;
+            case 'H':
             case 'h':
                 config.height = (uint32_t)strtoul(optarg, nullptr, 10);
                 break;
@@ -103,7 +93,7 @@ int main(int argc, char* argv[]) {
 
     // Initialize Metal renderer
     MetalRenderer renderer;
-    if (!renderer.initialize()) {
+    if (!renderer.initialize(producer.getMetalDevice())) {
         fprintf(stderr, "Failed to initialize Metal renderer\n");
         return 1;
     }

@@ -28,9 +28,10 @@ public:
 
     /**
      * Initialize Metal device and command queue
+     * @param existingDevice Optional existing Metal device to reuse
      * @return true if successful
      */
-    bool initialize();
+    bool initialize(id<MTLDevice> existingDevice = nil);
 
     /**
      * Set the current render target
@@ -71,10 +72,11 @@ private:
     id<MTLRenderPipelineState> gradientPipeline_ = nil;
     id<MTLRenderPipelineState> checkerPipeline_ = nil;
     id<MTLRenderPipelineState> barsPipeline_ = nil;
+    id<MTLCommandBuffer> lastCommandBuffer_ = nil;
 
     double currentFPS_ = 0.0;
     uint64_t droppedFrames_ = 0;
-    uint64_t lastFrameTime_ = 0;
+    uint64_t lastFrameTimeMicros_ = 0;
     uint64_t frameCount_ = 0;
 };
 

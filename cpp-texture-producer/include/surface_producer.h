@@ -63,6 +63,11 @@ public:
     id<MTLTexture> getMetalTexture() const { return metalTexture_; }
 
     /**
+     * Get the Metal device
+     */
+    id<MTLDevice> getMetalDevice() const { return metalDevice_; }
+
+    /**
      * Emit frame metadata to stdout as JSON
      */
     void emitMetadata(uint32_t frameNumber);

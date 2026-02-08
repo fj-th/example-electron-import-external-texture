@@ -1,6 +1,6 @@
 #import "metal_renderer.h"
+#include "time_utils.h"
 #include <stdio.h>
-#include <mach/mach_time.h>
 
 namespace texture_producer {
 
@@ -91,6 +91,7 @@ MetalRenderer::MetalRenderer() {}
 
 MetalRenderer::~MetalRenderer() {
     @autoreleasepool {
+        lastCommandBuffer_ = nil;
         gradientPipeline_ = nil;
         checkerPipeline_ = nil;
         barsPipeline_ = nil;
@@ -100,9 +101,9 @@ MetalRenderer::~MetalRenderer() {
     }
 }
 
-bool MetalRenderer::initialize() {
+bool MetalRenderer::initialize(id<MTLDevice> existingDevice) {
     @autoreleasepool {
-        device_ = MTLCreateSystemDefaultDevice();
+        device_ = existingDevice ? existingDevice : MTLCreateSystemDefaultDevice();
         if (!device_) {
             fprintf(stderr, "Failed to create Metal device\n");
             return false;
@@ -161,14 +162,12 @@ void MetalRenderer::renderPattern(PatternType pattern, uint32_t frameNumber) {
         }
 
         // Track FPS
-        uint64_t now = mach_absolute_time();
-        if (lastFrameTime_ > 0) {
-            mach_timebase_info_data_t timebase;
-            mach_timebase_info(&timebase);
-            double elapsed = double(now - lastFrameTime_) * timebase.numer / timebase.denom / 1e9;
+        uint64_t nowMicros = getTimeMicros();
+        if (lastFrameTimeMicros_ > 0) {
+            double elapsed = double(nowMicros - lastFrameTimeMicros_) / 1e6;
             currentFPS_ = 1.0 / elapsed;
         }
-        lastFrameTime_ = now;
+        lastFrameTimeMicros_ = nowMicros;
         frameCount_++;
 
         id<MTLCommandBuffer> commandBuffer = [commandQueue_ commandBuffer];
@@ -192,6 +191,7 @@ void MetalRenderer::renderPattern(PatternType pattern, uint32_t frameNumber) {
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
 
         [encoder endEncoding];
+        lastCommandBuffer_ = commandBuffer;
         [commandBuffer commit];
     }
 }
@@ -215,10 +215,9 @@ id<MTLRenderPipelineState> MetalRenderer::pipelineForPattern(PatternType pattern
 }
 
 void MetalRenderer::waitForCompletion() {
-    @autoreleasepool {
-        id<MTLCommandBuffer> commandBuffer = [commandQueue_ commandBuffer];
-        [commandBuffer commit];
-        [commandBuffer waitUntilCompleted];
+    if (lastCommandBuffer_) {
+        [lastCommandBuffer_ waitUntilCompleted];
+        lastCommandBuffer_ = nil;
     }
 }
 

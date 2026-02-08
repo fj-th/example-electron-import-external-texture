@@ -1,6 +1,10 @@
 # Zero-copy Shared Texture Demo
 
-A demo that uses Electron 40's `sharedTexture` API to perform zero-copy texture transfer from an external C++ process (Metal/IOSurface) to Electron main → renderer.
+![macOS](https://img.shields.io/badge/platform-macOS_14+-blue)
+![Electron](https://img.shields.io/badge/Electron-40+-47848F)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+A demo that uses Electron 40's `sharedTexture` API to perform zero-copy texture transfer from an external C++ process (Metal/IOSurface) to Electron main -> renderer.
 
 ## Architecture
 
@@ -22,21 +26,33 @@ flowchart LR
 
 ## Components
 
-- **cpp-texture-producer/**: C++ process that generates textures using Metal/IOSurface
-- **native-addon/**: N-API addon for Mach port duplication and IOSurface lookup
-- **electron-app/**: Electron application (main/renderer/preload)
+| Component | Location | Description |
+|-----------|----------|-------------|
+| **Texture Producer** | [`cpp-texture-producer/`](cpp-texture-producer/README.md) | C++ process that generates textures using Metal/IOSurface |
+| **Native Addon** | [`native-addon/`](native-addon/README.md) | N-API addon for IOSurface import by global surface ID |
+| **Electron App** | [`electron-app/`](electron-app/README.md) | Electron application (main/renderer/preload) |
 
 ## Requirements
 
-- macOS 14+ (Apple Silicon)
-- Node.js 20+
-- Electron 40+
-- CMake 3.20+
-- Xcode Command Line Tools
+| Requirement | Version |
+|-------------|---------|
+| macOS | 14+ (Sonoma) - Apple Silicon or Intel |
+| Node.js | 20+ |
+| Electron | 40+ |
+| CMake | 3.20+ |
+| Xcode CLI Tools | Latest (`xcode-select --install`) |
 
 ## Quick Start
 
-### 1. Build the texture producer
+### One-command build
+
+```bash
+./scripts/build_all.sh
+```
+
+### Step-by-step
+
+#### 1. Build the texture producer
 
 ```bash
 cd cpp-texture-producer
@@ -45,14 +61,14 @@ cmake ..
 make
 ```
 
-### 2. Build the native addon
+#### 2. Build the native addon
 
 ```bash
 cd native-addon
 npm install
 ```
 
-### 3. Run the Electron app
+#### 3. Run the Electron app
 
 ```bash
 cd electron-app
@@ -60,7 +76,7 @@ npm install
 npm start
 ```
 
-### 4. Start the full pipeline
+#### 4. Start the full pipeline
 
 ```bash
 ./scripts/start_pipeline.sh
@@ -72,27 +88,61 @@ Once the Electron window appears, use the right-hand controls to manage the demo
 
 - **Start/Stop Producer** launches or terminates the external Metal process.
 - **Load Frame / Continuous Mode** pulls a single frame or streams continuously.
-- **Resolution selector** offers 3840×2160 (4K) alongside 1080p/720p/480p for high-resolution IOSurface import tests.
+- **Resolution selector** offers 3840x2160 (4K) alongside 1080p/720p/480p for high-resolution IOSurface import tests.
 - **Pattern / Target FPS** map directly to the producer CLI flags for quick experimentation.
+
+## Testing
+
+```bash
+cd native-addon
+npm test
+```
+
+Runs 8 tests across 6 suites using the Node.js built-in test runner (`node:test`).
 
 ## Project Structure
 
 ```
 sharedTexture/
-├── cpp-texture-producer/
-│   ├── include/
+├── cpp-texture-producer/       # Metal-based texture producer (C++/Obj-C++)
+│   ├── include/                #   Headers: metal_renderer.h, surface_producer.h, time_utils.h
+│   └── src/                    #   Source: main.mm, metal_renderer.mm, surface_producer.mm
+├── native-addon/               # N-API addon for IOSurface import
+│   ├── lib/                    #   JS entry point + TypeScript declarations
+│   ├── src/                    #   C++ source: addon.mm
+│   └── test/                   #   Tests (node:test)
+├── electron-app/               # Electron application
 │   └── src/
-├── native-addon/
-│   ├── lib/
-│   └── src/
-├── electron-app/
-│   └── src/
-│       ├── main/
-│       ├── renderer/
-│       └── preload/
-├── docs/
-└── scripts/
+│       ├── main/               #   main.js, producer-manager.js, texture-manager.js, ipc-handlers.js
+│       ├── renderer/           #   renderer.js, index.html (WebGPU)
+│       ├── preload/            #   preload.js (context bridge)
+│       └── shared/             #   ipc-channels.js (shared constants)
+├── docs/                       # Documentation
+│   ├── architecture.md         #   Architecture with Mermaid diagrams
+│   └── development.md          #   Development guide & troubleshooting
+├── scripts/                    # Build and run scripts
+│   ├── build_all.sh            #   Build all components
+│   └── start_pipeline.sh       #   Start the full demo pipeline
+└── LICENSE                     # MIT License
 ```
+
+## Documentation
+
+- [Architecture](docs/architecture.md) - Detailed architecture with Mermaid diagrams, data flow, and sequence diagrams
+- [Development Guide](docs/development.md) - Prerequisites, build instructions, workflow tips, and troubleshooting
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| `cmake: command not found` | `brew install cmake` |
+| Xcode CLI tools missing | `xcode-select --install` |
+| Native addon won't load in Electron | Rebuild: `cd native-addon && npm run rebuild` |
+| "module compiled against different Node.js version" | `cd native-addon && npm run rebuild` or `npx electron-rebuild -w shared-texture-addon` |
+| `sharedTexture` module not available | Requires Electron 40+. Check: `npx electron --version` |
+| IOSurface lookup returns null | Ensure the producer is running and has emitted a `ready` message |
+
+See [docs/development.md](docs/development.md) for detailed troubleshooting.
 
 ## Electron 40 sharedTexture API
 
@@ -135,4 +185,4 @@ sharedTexture.setSharedTextureReceiver((data, metadata) => {
 
 ## License
 
-MIT
+[MIT](LICENSE)
